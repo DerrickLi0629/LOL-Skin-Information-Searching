@@ -1,0 +1,7 @@
+__pycache__/
+*.res
+*.exe
+*.o
+*.obj
+.zig-cache/
+zig-out/

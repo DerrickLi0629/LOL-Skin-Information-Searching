@@ -31,6 +31,8 @@
 
 ## 源码与构建
 
+最新源码位于仓库的 [source/](./source/) 目录。也可下载发布页上的源码包。
+
 解压源码包后，进入包含 `build.py` 的目录，安装 Python 3 和 Zig 0.14.1，运行 `python build.py`。构建出的 EXE 位于源码目录的上一级。皮肤和兑换价来源分别记录在 `data/skins.json` 和 `data/mythic-cn-prices.json` 中。
 
 [下载 v1.1 源码包](https://github.com/DerrickLi0629/LOL-Skin-Information-Searching/releases/download/v1.1/LOL-Skin-Information-Searching_v1.1_Source.zip)

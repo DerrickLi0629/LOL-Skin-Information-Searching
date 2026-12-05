@@ -4,6 +4,8 @@
 #include "update_config.h"
 1 24 "app.manifest"
 1 ICON "app.ico"
+402 RCDATA "data/skin-splashes.bin"
+401 RCDATA "data/champion-portraits.png"
 1 VERSIONINFO
  FILEVERSION APP_VERSION_NUMERIC
  PRODUCTVERSION APP_VERSION_NUMERIC
@@ -18,7 +20,7 @@ BEGIN
    VALUE "FileVersion", APP_VERSION_RESOURCE
    VALUE "ProductName", "LOL-Skin-Information-Searching"
    VALUE "ProductVersion", APP_VERSION_RESOURCE
-   VALUE "OriginalFilename", "LOL-Skin-Information-Searching_v1.0.exe"
+   VALUE "OriginalFilename", "LOL-Skin-Information-Searching_v1.1.exe"
   END
  END
  BLOCK "VarFileInfo"
@@ -30,13 +32,46 @@ END
 
 300 DIALOGEX 0, 0, 350, 148
 STYLE DS_SETFONT | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "GitHub 更新设置 · v1.0"
+CAPTION "GitHub 更新设置 · v1.1"
 FONT 10, "Microsoft YaHei UI"
 BEGIN
  LTEXT "GitHub 仓库", 302, 16, 14, 310, 14
  EDITTEXT 301, 16, 34, 318, 22, ES_AUTOHSCROLL | WS_TABSTOP
  LTEXT "填写 owner/repository 或仓库链接。留空则暂停检测。", 303, 16, 64, 318, 16
- LTEXT "每次启动自动检查正式版本；有更新时提醒前往下载。", 304, 16, 84, 318, 16
+ LTEXT "启动时检查正式版本，有更新时提醒前往下载。", 304, 16, 84, 318, 16
  DEFPUSHBUTTON "保存并检查", IDOK, 169, 116, 91, 22
  PUSHBUTTON "取消", IDCANCEL, 269, 116, 65, 22
 END
+
+310 DIALOGEX 0, 0, 286, 250
+STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "键盘快捷键"
+FONT 10, "Microsoft YaHei UI"
+BEGIN
+ LTEXT "搜索与筛选", 341, 16, 10, 158, 14
+ LTEXT "皮肤浏览", 342, 16, 87, 158, 14
+ LTEXT "窗口与外观", 343, 16, 164, 158, 14
+ LTEXT "定位搜索框", 320, 16, 24, 172, 14
+ CONTROL "Ctrl + F", 321, "STATIC", SS_OWNERDRAW, 185, 23, 85, 16
+ LTEXT "从搜索框进入结果", 322, 16, 40, 172, 14
+ CONTROL "Enter 或 ↓", 323, "STATIC", SS_OWNERDRAW, 185, 39, 85, 16
+ LTEXT "清空搜索", 324, 16, 56, 172, 14
+ CONTROL "Esc", 325, "STATIC", SS_OWNERDRAW, 185, 55, 85, 16
+ LTEXT "在筛选栏内收起筛选", 336, 16, 72, 172, 14
+ CONTROL "Esc", 337, "STATIC", SS_OWNERDRAW, 185, 71, 85, 16
+ LTEXT "切换图鉴、我的皮肤", 326, 16, 101, 172, 14
+ CONTROL "Ctrl + 1、Ctrl + 2", 327, "STATIC", SS_OWNERDRAW, 185, 100, 85, 16
+ LTEXT "展开或折叠英雄", 330, 16, 117, 172, 14
+ CONTROL "→、← 或空格", 331, "STATIC", SS_OWNERDRAW, 185, 116, 85, 16
+ LTEXT "复制当前皮肤详情", 332, 16, 133, 172, 14
+ CONTROL "Ctrl + Shift + C", 333, "STATIC", SS_OWNERDRAW, 185, 132, 85, 16
+ LTEXT "在窄窗口从详情返回列表", 334, 16, 149, 172, 14
+ CONTROL "Esc", 335, "STATIC", SS_OWNERDRAW, 185, 148, 85, 16
+ LTEXT "展开、折叠侧栏", 328, 16, 178, 172, 14
+ CONTROL "Ctrl + B", 329, "STATIC", SS_OWNERDRAW, 185, 177, 85, 16
+ LTEXT "外观按钮的选项菜单", 338, 16, 194, 172, 14
+ CONTROL "Alt + ↓", 339, "STATIC", SS_OWNERDRAW, 185, 193, 85, 16
+ LTEXT "英雄头像来自 Riot Games Data Dragon。本工具由玩家独立制作。", 340, 16, 217, 175, 26
+ DEFPUSHBUTTON "关闭", IDOK, 204, 219, 66, 21
+END
+

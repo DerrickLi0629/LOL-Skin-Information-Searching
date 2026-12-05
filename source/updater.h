@@ -14,7 +14,8 @@ static wchar_t repository[160],settingsFile[MAX_PATH];
 
 static void loadUpdateSettings(void){
  wchar_t folder[MAX_PATH];settingsFile[0]=0;
- if(SUCCEEDED(SHGetFolderPathW(NULL,CSIDL_LOCAL_APPDATA,NULL,SHGFP_TYPE_CURRENT,folder))){
+ DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",folder,ARRAYSIZE(folder));
+ if((n&&n<ARRAYSIZE(folder))||(!n&&SUCCEEDED(SHGetFolderPathW(NULL,CSIDL_LOCAL_APPDATA,NULL,SHGFP_TYPE_CURRENT,folder)))){
   if(wcslen(folder)+65<MAX_PATH){
    swprintf(settingsFile,MAX_PATH,L"%ls\\LOL-Skin-Information-Searching\\settings.ini",folder);
   }
@@ -22,10 +23,13 @@ static void loadUpdateSettings(void){
  if(settingsFile[0])GetPrivateProfileStringW(L"Updates",L"Repository",DEFAULT_GITHUB_REPOSITORY,repository,160,settingsFile);
  else lstrcpynW(repository,DEFAULT_GITHUB_REPOSITORY,160);
 }
-static int saveUpdateSettings(void){
+static int ensureSettingsFolder(void){
  if(!settingsFile[0])return 0;
  wchar_t folder[MAX_PATH];lstrcpynW(folder,settingsFile,MAX_PATH);wchar_t *last=wcsrchr(folder,L'\\');if(!last)return 0;*last=0;
- if(!CreateDirectoryW(folder,NULL)&&GetLastError()!=ERROR_ALREADY_EXISTS)return 0;
+ return CreateDirectoryW(folder,NULL)||GetLastError()==ERROR_ALREADY_EXISTS;
+}
+static int saveUpdateSettings(void){
+ if(!ensureSettingsFolder())return 0;
  return WritePrivateProfileStringW(L"Updates",L"Repository",repository,settingsFile)!=0;
 }
 static DWORD WINAPI checkUpdateWorker(void *param){
@@ -86,21 +90,103 @@ static void pollUpdateCheck(HWND window){
   MessageBoxW(window,text,L"检查更新",MB_OK|MB_ICONINFORMATION);
  }
 }
+static INT_PTR dialogColors(HWND dialog,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_CTLCOLORDLG) return (INT_PTR)whiteBrush;
+    if(msg==WM_DRAWITEM){
+        const DRAWITEMSTRUCT *item=(const DRAWITEMSTRUCT *)lp;
+        if(item->CtlType==ODT_STATIC&&item->CtlID>=321&&item->CtlID<=339&&(item->CtlID%2)){
+            HDC dc=item->hDC;
+            RECT box=item->rcItem;
+            fillColor(dc,box,C_SURFACE);
+            HGDIOBJ old=SelectObject(dc,(HFONT)SendMessageW(item->hwndItem,WM_GETFONT,0,0));
+            wchar_t text[48];GetWindowTextW(item->hwndItem,text,ARRAYSIZE(text));
+            SIZE size;GetTextExtentPoint32W(dc,text,(int)wcslen(text),&size);
+            box.left=max(box.left,box.right-size.cx-px(16));
+            box.top+=px(2);box.bottom-=px(2);
+            rounded(dc,box,palette->soft,C_LINE,8);
+            SetBkMode(dc,TRANSPARENT);SetTextColor(dc,C_TEXT);
+            DrawTextW(dc,text,-1,&box,DT_SINGLELINE|DT_CENTER|DT_VCENTER|DT_NOPREFIX);
+            SelectObject(dc,old);
+            return TRUE;
+        }
+    }
+    if(msg==WM_CTLCOLORSTATIC||msg==WM_CTLCOLOREDIT){
+        HDC dc=(HDC)wp;
+        int id=GetDlgCtrlID((HWND)lp);
+        BOOL error=id==304&&GetWindowLongPtrW(dialog,DWLP_USER);
+        COLORREF ink=error?palette->warning:(id==303||id==304||id==340)?C_MUTED:C_TEXT;
+        if(id>=341&&id<=343) ink=focusInk();
+        SetTextColor(dc,ink);SetBkColor(dc,C_SURFACE);
+        return (INT_PTR)whiteBrush;
+    }
+    if(msg==WM_NOTIFY){
+        NMCUSTOMDRAW *draw=(NMCUSTOMDRAW*)lp;
+        if(draw->hdr.code==NM_CUSTOMDRAW&&(draw->hdr.idFrom==IDOK||draw->hdr.idFrom==IDCANCEL)&&
+           draw->dwDrawStage==CDDS_PREPAINT){
+            HWND button=draw->hdr.hwndFrom;
+            BOOL primary=draw->hdr.idFrom==IDOK,hot=(draw->uItemState&CDIS_HOT)!=0;
+            BOOL pressed=(draw->uItemState&CDIS_SELECTED)!=0;
+            COLORREF ink=primary?(darkMode?C_NAVY:RGB(255,255,255)):C_TEXT;
+            COLORREF bg=primary?(darkMode?C_GOLD:C_NAVY):C_SURFACE;
+            if(primary&&(hot||pressed)) bg=blendColor(bg,ink,pressed?18:9);
+            if(!primary&&(hot||pressed)) bg=pressed?palette->selected:palette->soft;
+            RECT rect=draw->rc;
+            fillColor(draw->hdc,rect,C_SURFACE);
+            rounded(draw->hdc,rect,bg,primary?bg:C_LINE,10);
+            wchar_t text[60];GetWindowTextW(button,text,ARRAYSIZE(text));
+            HGDIOBJ old=SelectObject(draw->hdc,(HFONT)SendMessageW(button,WM_GETFONT,0,0));
+            SetTextColor(draw->hdc,ink);
+            SetBkMode(draw->hdc,TRANSPARENT);
+            DrawTextW(draw->hdc,text,-1,&rect,DT_SINGLELINE|DT_VCENTER|DT_CENTER|DT_NOPREFIX);
+            if(GetFocus()==button&&!(SendMessageW(button,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)){
+                focusOutline(draw->hdc,rect,primary?ink:focusInk(),3);
+            }
+            SelectObject(draw->hdc,old);
+            SetWindowLongPtrW(dialog,DWLP_MSGRESULT,CDRF_SKIPDEFAULT);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+static INT_PTR CALLBACK shortcutDialog(HWND dialog,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_INITDIALOG){themeCaption(dialog);return TRUE;}
+    if(msg==WM_COMMAND&&(LOWORD(wp)==IDOK||LOWORD(wp)==IDCANCEL)){
+        EndDialog(dialog,LOWORD(wp));return TRUE;
+    }
+    return dialogColors(dialog,msg,wp,lp);
+}
+
+static void showSettingsError(HWND dialog,const wchar_t *message) {
+    SetWindowLongPtrW(dialog,DWLP_USER,TRUE);
+    SetDlgItemTextW(dialog,304,message);
+    SetFocus(GetDlgItem(dialog,301));
+    SendDlgItemMessageW(dialog,301,EM_SETSEL,0,-1);
+}
+
 static INT_PTR CALLBACK updateSettingsDialog(HWND dialog,UINT msg,WPARAM wp,LPARAM lp){
- (void)lp;
- if(msg==WM_INITDIALOG){SetDlgItemTextW(dialog,301,repository);SendDlgItemMessageW(dialog,301,EM_SETLIMITTEXT,240,0);return TRUE;}
+ if(msg==WM_INITDIALOG){
+  themeCaption(dialog);
+  SetWindowTheme(GetDlgItem(dialog,301),darkMode?L"DarkMode_Explorer":L"Explorer",NULL);
+  SetDlgItemTextW(dialog,301,repository);
+  SendDlgItemMessageW(dialog,301,EM_SETLIMITTEXT,240,0);return TRUE;
+ }
+ if(msg==WM_COMMAND&&LOWORD(wp)==301&&HIWORD(wp)==EN_CHANGE&&GetWindowLongPtrW(dialog,DWLP_USER)){
+  SetWindowLongPtrW(dialog,DWLP_USER,FALSE);
+  SetDlgItemTextW(dialog,304,L"启动时检查正式版本，有更新时提醒前往下载。");
+ }
  if(msg==WM_COMMAND&&LOWORD(wp)==IDCANCEL){EndDialog(dialog,IDCANCEL);return TRUE;}
  if(msg==WM_COMMAND&&LOWORD(wp)==IDOK){
   wchar_t raw[256];GetDlgItemTextW(dialog,301,raw,256);wchar_t *p=raw;while(*p==L' '||*p==L'\t')p++;
   size_t n=wcslen(p);while(n&&(p[n-1]==L' '||p[n-1]==L'\t'||p[n-1]==L'/'))p[--n]=0;
   if(!wcsncmp(p,L"https://github.com/",19))p+=19;
   n=wcslen(p);if(n>4&&!wcscmp(p+n-4,L".git"))p[n-4]=0;
-  if(*p&&!validRepository(p)){MessageBoxW(dialog,L"请输入 owner/repository，或 https://github.com/owner/repository。",L"仓库地址有误",MB_OK|MB_ICONINFORMATION);return TRUE;}
+  if(*p&&!validRepository(p)){showSettingsError(dialog,L"仓库地址有误。请输入 owner/repository 或完整 GitHub 仓库链接。");return TRUE;}
   wchar_t old[160];lstrcpynW(old,repository,160);lstrcpynW(repository,p,160);
-  if(!saveUpdateSettings()){lstrcpynW(repository,old,160);MessageBoxW(dialog,L"设置未能保存，请检查当前用户目录是否可写。",L"保存失败",MB_OK|MB_ICONINFORMATION);return TRUE;}
+  if(!saveUpdateSettings()){lstrcpynW(repository,old,160);showSettingsError(dialog,L"设置未能保存，请检查当前用户目录是否可写。");return TRUE;}
   EndDialog(dialog,IDOK);return TRUE;
  }
- return FALSE;
+ return dialogColors(dialog,msg,wp,lp);
 }
 static void showUpdateSettings(HWND window){
  if(DialogBoxParamW(instance,MAKEINTRESOURCEW(300),window,updateSettingsDialog,0)==IDOK&&repository[0])startUpdateCheck(window,1);
