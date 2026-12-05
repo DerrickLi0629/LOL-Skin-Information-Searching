@@ -12,6 +12,12 @@ static HANDLE updateThread;
 static UpdateJob *updateJob;
 static wchar_t repository[160],settingsFile[MAX_PATH];
 
+static const wchar_t *canonicalUpdateRepository(const wchar_t *name) {
+ if(_wcsicmp(name,L"Etdevilyyds321/LOL-Skin-Information-Searching")==0)
+  return DEFAULT_GITHUB_REPOSITORY;
+ return name;
+}
+
 static void loadUpdateSettings(void){
  wchar_t folder[MAX_PATH];settingsFile[0]=0;
  DWORD n=GetEnvironmentVariableW(L"LOCALAPPDATA",folder,ARRAYSIZE(folder));
@@ -22,6 +28,8 @@ static void loadUpdateSettings(void){
  }
  if(settingsFile[0])GetPrivateProfileStringW(L"Updates",L"Repository",DEFAULT_GITHUB_REPOSITORY,repository,160,settingsFile);
  else lstrcpynW(repository,DEFAULT_GITHUB_REPOSITORY,160);
+ const wchar_t *canonical=canonicalUpdateRepository(repository);
+ if(canonical!=repository) lstrcpynW(repository,canonical,160);
 }
 static int ensureSettingsFolder(void){
  if(!settingsFile[0])return 0;
@@ -182,7 +190,7 @@ static INT_PTR CALLBACK updateSettingsDialog(HWND dialog,UINT msg,WPARAM wp,LPAR
   if(!wcsncmp(p,L"https://github.com/",19))p+=19;
   n=wcslen(p);if(n>4&&!wcscmp(p+n-4,L".git"))p[n-4]=0;
   if(*p&&!validRepository(p)){showSettingsError(dialog,L"仓库地址有误。请输入 owner/repository 或完整 GitHub 仓库链接。");return TRUE;}
-  wchar_t old[160];lstrcpynW(old,repository,160);lstrcpynW(repository,p,160);
+  wchar_t old[160];lstrcpynW(old,repository,160);lstrcpynW(repository,canonicalUpdateRepository(p),160);
   if(!saveUpdateSettings()){lstrcpynW(repository,old,160);showSettingsError(dialog,L"设置未能保存，请检查当前用户目录是否可写。");return TRUE;}
   EndDialog(dialog,IDOK);return TRUE;
  }
