@@ -2,11 +2,9 @@
 #define LOL_QUERY_CORE_H
 #include <wchar.h>
 #include <stddef.h>
-typedef struct {
- const wchar_t *id,*name,*hero,*quality,*price,*date,*access,*limited,*note;
- const wchar_t *search,*detail,*source;
- const wchar_t **cells;
-} Skin;
+#include "runtime/model.h"
+enum { FIELD_TIER=3, FIELD_RARITY=4, FIELD_PRICE=5, FIELD_DATE=6,
+       FIELD_ACCESS=7, FIELD_LIMITED=8, FIELD_NOTE=9, FIELD_MYTHIC=10 };
 static int separator(wchar_t c) {
  return c==L' '||c==L'\t'||c==L'\r'||c==L'\n'||c==0x3000;
 }
@@ -16,9 +14,20 @@ static inline const wchar_t *listPrice(const wchar_t *price, wchar_t *buffer, si
     size_t length=wcscspn(price,L"（(");
     if(!price[length]||!capacity) return price;
     while(length&&separator(price[length-1])) length--;
-    if(length>=capacity) length=capacity-1;
-    wmemcpy(buffer,price,length);
-    buffer[length]=L'\0';
+    /* Keep the qualification next to the amount even on a narrow tile.
+       A bundle, a pass and an estimate cannot stand in for a single price. */
+    const wchar_t *prefix=L"";
+    if(wcsstr(price,L"（精粹折算）")||wcsstr(price,L"（折算）")) prefix=L"折算 ";
+    else if(wcsstr(price,L"（礼包）")) prefix=L"礼包 ";
+    else if(wcsstr(price,L"（整款）")) prefix=L"整款 ";
+    else if(wcsstr(price,L"（通行证估算）")) prefix=L"通行证约";
+    else if(wcsstr(price,L"（通行证）")) prefix=L"通行证 ";
+    else if(wcsstr(price,L"（待核）")) prefix=L"待核 ";
+    size_t n=wcslen(prefix);
+    if(n+length>=capacity) return price; /* Never truncate a numeric amount. */
+    wmemcpy(buffer,prefix,n);
+    wmemcpy(buffer+n,price,length);
+    buffer[n+length]=L'\0';
     return buffer;
 }
 
@@ -34,6 +43,7 @@ static wchar_t narrowSearchCharacter(wchar_t character) {
     if((character>=0xFF10&&character<=0xFF19)||
        (character>=0xFF21&&character<=0xFF3A)||
        (character>=0xFF41&&character<=0xFF5A)||character==0xFF0F) character-=0xFEE0;
+    if(character==0xFF03) character=L'#';
     if(character>=L'A'&&character<=L'Z') character+=L'a'-L'A';
     return character;
 }
@@ -87,10 +97,28 @@ static inline int labelMatchSpans(const wchar_t *text,int length,const SkinQuery
     return found;
 }
 
+/* Full localized names may include spaces. In the general search, a
+   partial word in a shared series must not turn a search for Nightbringer
+   into results for its Dawnbringer counterpart. The directory can use
+   partial line names because it displays the name of the matching line. */
+static inline int sameLineWords(const SkinLine *line,const wchar_t *words) {
+    if(!line||!*words) return 0;
+    const wchar_t *key=line->key;
+    for(const wchar_t *w=words;*w;w+=wcslen(w)+1){
+        const wchar_t *part=w+(w==words&&*w==L'#');
+        while(*part) if(*part++!=*key++) return 0;
+    }
+    return !*key;
+}
+
 static int matchesPreparedQuery(const Skin *skin,const SkinQuery *query) {
     if(query->exactId) return wcscmp(skin->id,query->words)==0;
     for(const wchar_t *word=query->words;*word;word+=wcslen(word)+1) {
-        if(!wcsstr(skin->search,word)) return 0;
+        if(*word!=L'#'&&wcsstr(skin->search,word)) continue;
+        const SkinLine *a=skin->review.lines[0],*b=skin->review.lines[1];
+        const wchar_t *key=word+(*word==L'#');
+        if((a&&!wcscmp(a->key,key))||(b&&!wcscmp(b->key,key))) continue;
+        return sameLineWords(a,query->words)||sameLineWords(b,query->words);
     }
     return 1;
 }

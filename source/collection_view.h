@@ -12,9 +12,9 @@ static ClientStatus lastConnection=CLIENT_OFFLINE;
 
 static BOOL showImportWelcome(void) { return personalPage && profileCount==0; }
 
-static BOOL stackedAccount(int width) { return width<px(870); }
+static BOOL stackedAccount(int width) { return width<px(670); }
 
-static void layoutAccount(PageLayout p,BOOL onboarding) {
+static void layoutAccount(PageLayout p,BOOL onboarding,Placements *moves) {
     if(!personalPage) return;
     LONG_PTR style=GetWindowLongPtrW(hClientStatus,GWL_STYLE);
     LONG_PTR align=onboarding?SS_CENTER:SS_LEFT;
@@ -24,9 +24,9 @@ static void layoutAccount(PageLayout p,BOOL onboarding) {
     BOOL stacked=stackedAccount(width);
     int profileX=p.left+px(66), importX=p.end-px(154);
     int overviewX=stacked?importX:importX-px(110);
-    int profileWidth=clamp(width/3,px(145),px(270));
-    profileWidth=min(profileWidth,overviewX-profileX-px(14));
-    MoveWindow(hProfiles,profileX,p.accountTop+px(9),profileWidth,px(300),TRUE);
+    int profileWidth=clamp(stacked?width/2:width/3,px(145),px(270));
+    profileWidth=min(profileWidth,overviewX-profileX-px(stacked?14:191));
+    place(moves,hProfiles,profileX,p.accountTop+px(9),profileWidth,px(300));
     HDC dc=GetDC(hProfiles);
     if(dc){
         HGDIOBJ oldFont=SelectObject(dc,font);
@@ -42,14 +42,14 @@ static void layoutAccount(PageLayout p,BOOL onboarding) {
             SendMessageW(hProfiles,CB_SETDROPPEDWIDTH,dropdownWidth,0);
         SelectObject(dc,oldFont);ReleaseDC(hProfiles,dc);
     }
-    MoveWindow(hImportStamp,profileX+px(2),p.accountTop+px(39),
-               overviewX-profileX-px(14),px(19),TRUE);
-    MoveWindow(hImport,importX,p.accountTop+px(stacked?9:16),px(140),px(34),TRUE);
-    MoveWindow(hCollectionOverview,overviewX,p.accountTop+px(stacked?49:16),
-               px(stacked?140:102),px(34),TRUE);
+    place(moves,hImportStamp,profileX+px(2),p.accountTop+px(39),
+               overviewX-profileX-px(14),px(19));
+    place(moves,hImport,importX,p.accountTop+px(stacked?9:16),px(140),px(34));
+    place(moves,hCollectionOverview,overviewX,p.accountTop+px(stacked?46:16),
+               px(stacked?140:102),px(34));
     int statusX=stacked?profileX+px(15):profileX+profileWidth+px(33);
-    int statusY=p.accountTop+px(stacked?62:22);
-    MoveWindow(hClientStatus,statusX,statusY,max(0,overviewX-statusX-px(10)),px(22),TRUE);
+    int statusY=p.accountTop+px(stacked?59:12);
+    place(moves,hClientStatus,statusX,statusY,max(0,overviewX-statusX-px(10)),px(22));
 }
 
 static void changeCollection(const char *key) {
@@ -61,7 +61,10 @@ static void changeCollection(const char *key) {
     if(key&&!loadCollection(key,&next)) next=(Collection){0};
     BOOL accountChanged=strcmp(activeCollection.account.key,next.account.key)!=0;
     if(accountChanged||next.count!=activeCollection.count||
-       memcmp(activeCollection.ids,next.ids,next.count*sizeof(next.ids[0]))!=0) collectionGeneration++;
+       memcmp(activeCollection.ids,next.ids,next.count*sizeof(next.ids[0]))!=0){
+        collectionGeneration++;
+        clearLocations();
+    }
     activeCollection=next;
     SYSTEMTIME stamp;
     FILETIME local;

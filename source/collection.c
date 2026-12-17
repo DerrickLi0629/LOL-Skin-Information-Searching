@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <wchar.h>
 #include "client_json.h"
+#include "runtime/paths.h"
 
 #define MAX_CLIENT_PROCESSES 32
 #define MAX_RESPONSE (8u * 1024u * 1024u)
@@ -40,11 +41,7 @@ static BOOL safeKey(const char *key) {
 }
 
 static BOOL profilePath(const char *key, wchar_t *path, size_t size) {
-    DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", path, (DWORD)size);
-    const wchar_t directory[] = L"\\LOL-Skin-Information-Searching";
-    if (!n || n >= size || n + wcslen(directory) + PROFILE_KEY + 32 >= size) return FALSE;
-    wcscat(path, directory);
-    if (!CreateDirectoryW(path, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return FALSE;
+    if (!userDataDirectory(path,size,TRUE) || wcslen(path)+PROFILE_KEY+32>=size) return FALSE;
     wcscat(path, L"\\");
     if (!key) return TRUE;
     if (!safeKey(key)) return FALSE;
@@ -459,6 +456,12 @@ static BOOL readInventory(const ClientConnection *connection, uint64_t summoner,
 
 DWORD WINAPI readClient(void *argument) {
     ClientJob *job = argument;
+    /* Portable offline sessions and UI tests must not touch a running client. */
+    wchar_t offline[2];
+    if (GetEnvironmentVariableW(L"LOL_SKIN_SEARCH_OFFLINE", offline, 2) == 1 && *offline == L'1') {
+        job->status = CLIENT_OFFLINE;
+        return 0;
+    }
     ClientProcess processes[MAX_CLIENT_PROCESSES];
     unsigned count = findProcesses(processes);
     job->status = count ? CLIENT_LOGIN_REQUIRED : CLIENT_OFFLINE;

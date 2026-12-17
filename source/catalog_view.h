@@ -1,5 +1,6 @@
 #ifndef LOL_CATALOG_VIEW_H
 #define LOL_CATALOG_VIEW_H
+#include "query_support.h"
 
 typedef struct {
     const wchar_t *name;
@@ -9,13 +10,17 @@ typedef struct {
 } HeroGroup;
 
 static HeroGroup groups[SKIN_COUNT + 1];
-static int groupCount, nextSkin[SKIN_COUNT];
+static int groupCount,nextSkin[SKIN_COUNT],skinGroup[SKIN_COUNT];
 static BOOL rebuilding, matching[SKIN_COUNT];
 static wchar_t appliedQuery[512];
 static Collection activeCollection;
 static unsigned unmatched[MAX_OWNED_SKINS], unmatchedCount;
 static BOOL ownedCatalog[SKIN_COUNT], unmatchedMatching[MAX_OWNED_SKINS];
-static int tierFilters[2], ownershipFilter;
+static int ownershipFilter,scopeFilters[2];
+static const wchar_t *const scopeNames[SCOPE_COUNT]={
+    L"全部",L"道聚城",L"限时展示",L"国服日期",L"海外参考",L"精粹折算",L"待核实"
+};
+static SearchCounts searchCounts;
 enum { SORT_CATALOG, SORT_OWNED, SORT_PROGRESS };
 static int collectionSort,collectionOrder[SKIN_COUNT];
 
@@ -34,6 +39,10 @@ static void orderCollection(void) {
     if(collectionSort!=SORT_CATALOG) qsort(collectionOrder,(size_t)groupCount,sizeof(collectionOrder[0]),compareCollectionGroups);
 }
 
+static BOOL skinIsOwned(int skin) {
+    return skin>=0&&skin<SKIN_COUNT&&ownedCatalog[skin];
+}
+
 static BOOL showOwnedMarker(int value) {
     return !personalPage&&value>=0&&value<SKIN_COUNT&&ownedCatalog[value];
 }
@@ -43,16 +52,18 @@ static int appliedOwnershipFilter(void) {
 }
 
 static void updateFilterCaption(void) {
-    wchar_t condition[32],caption[40];
+    wchar_t condition[32];
     int tier=tierFilters[personalPage],ownership=appliedOwnershipFilter();
     const wchar_t *owned=ownership==OWNERSHIP_OWNED?L"已拥有":L"未拥有";
-    filtersActive=tier||ownership!=OWNERSHIP_ANY;
-    if(tier&&ownership!=OWNERSHIP_ANY) swprintf(condition,ARRAYSIZE(condition),L"T%d · %ls",tier-1,owned);
+    int scope=scopeFilters[personalPage],active=(tier!=0)+(ownership!=OWNERSHIP_ANY)+(scope!=0);
+    filtersActive=active>0;
+    if(scope&&active>1) swprintf(condition,ARRAYSIZE(condition),L"已筛 %d 项",active);
+    else if(scope) wcscpy(condition,scopeNames[scope]);
+    else if(tier&&ownership!=OWNERSHIP_ANY) swprintf(condition,ARRAYSIZE(condition),L"T%d · %ls",tier-1,owned);
     else if(tier) swprintf(condition,ARRAYSIZE(condition),L"T%d",tier-1);
     else if(ownership!=OWNERSHIP_ANY) wcscpy(condition,owned);
     else wcscpy(condition,filtersOpen?L"收起筛选":personalPage?L"筛选排序":L"筛选");
-    swprintf(caption,ARRAYSIZE(caption),L"%ls %ls",condition,filtersOpen?L"▴":L"▾");
-    SetWindowTextW(hFilter,caption);
+    stageCaption(hFilter,condition);
     InvalidateRect(hFilter,NULL,FALSE);
 }
 
@@ -60,7 +71,7 @@ static int visibleGroups;
 
 static void updateScrollHeading(void) {
     if(rebuilding||!hList) return;
-    int value=directoryOnly?INT_MIN:rowValue(ListView_GetTopIndex(hList));
+    int value=directoryOnly?INT_MIN:rowValue(catalogVisibleTop());
     const wchar_t *name=value>=SKIN_COUNT?L"暂无档案":value>=0?skins[value].hero:NULL;
     wchar_t title[100],existing[100]={0};
     if(name) swprintf(title,ARRAYSIZE(title),L"%ls · 皮肤",name);
@@ -83,7 +94,7 @@ static void refreshCatalogHeader(void) {
     showedProgress=progress;
     directoryOnly=compact;
     const wchar_t *labels[]={compact?L"英雄":L"英雄与皮肤",compact?L"":L"英雄",
-                             compact?L"":L"品质",compact?(progress?L"已拥有 / 图鉴":L"皮肤数量"):L"国服售价"};
+                             compact?L"":L"品质",compact?(progress?L"已拥有 / 图鉴":L"皮肤数量"):L"价格与兑换"};
     for(int i=0;i<4;i++){
         LVCOLUMNW column={.mask=LVCF_TEXT,.pszText=(LPWSTR)labels[i]};
         ListView_SetColumn(hList,i,&column);
@@ -101,10 +112,25 @@ static void groupCatalog(void) {
             nextSkin[groups[group].tail] = i;
             groups[group].tail = i;
         }
+        skinGroup[i]=group;
         groups[group].available++;
         nextSkin[i] = -1;
     }
     groups[groupCount].name = L"暂无档案的皮肤";
+}
+
+/* Choose one representative from this account only. Prefer higher quality
+   and use the skin ID to keep equal-quality choices stable across rebuilds. */
+static CollectionLeader collectionLeader(int group) {
+    const HeroGroup *g=groups+group;
+    int art=-1;
+    for(int i=g->head;i>=0;i=nextSkin[i]){
+        if(!skinIsOwned(i)) continue;
+        if(art<0||skins[i].quality[1]<skins[art].quality[1]||
+           (skins[i].quality[1]==skins[art].quality[1]&&
+            wcstoul(skins[i].id,NULL,10)>wcstoul(skins[art].id,NULL,10))) art=i;
+    }
+    return (CollectionLeader){g->name,group,g->owned,g->portrait,g->available,art};
 }
 
 static void findUnmatched(void) {
@@ -116,6 +142,7 @@ static void findUnmatched(void) {
         ownedCatalog[i] = collectionContains(&activeCollection, id);
         if (ownedCatalog[i]) matchedIds[matchCount++] = id;
     }
+    indexSeries();
     leaderCount=0;
     for(int group=0;group<groupCount;group++) {
         groups[group].owned=0;
@@ -126,12 +153,14 @@ static void findUnmatched(void) {
         if(position<ARRAYSIZE(leaders)){
             if(leaderCount<ARRAYSIZE(leaders)) leaderCount++;
             for(unsigned j=leaderCount-1;j>position;j--) leaders[j]=leaders[j-1];
-            leaders[position]=(CollectionLeader){groups[group].name,group,groups[group].owned,groups[group].portrait};
+            leaders[position]=collectionLeader(group);
         }
     }
+    measureLeaderCaptions();
     for(unsigned i=0;i<leaderCount;i++){
         wchar_t label[160];
-        swprintf(label,ARRAYSIZE(label),L"查看%ls的收藏，已拥有 %d 款",leaders[i].name,leaders[i].owned);
+        swprintf(label,ARRAYSIZE(label),L"查看%ls的收藏，已拥有 %d / %d 款",
+                 leaders[i].name,leaders[i].owned,leaders[i].total);
         SetWindowTextW(hLeader[i],label);
     }
     orderCollection();
@@ -166,7 +195,7 @@ static int groupPortrait(int value) {
 static BOOL collectionProgressVisible(void) {
     const wchar_t *query=appliedQuery;
     while(separator(*query)) query++;
-    return personalPage && !*query && !tierFilters[1];
+    return personalPage && !*query && !tierFilters[1] && !scopeFilters[1];
 }
 
 static int collectionGroupProgress(int value,int *owned) {
@@ -262,15 +291,41 @@ static void selectOverview(int value) {
     for(int i=0;i<7;i++) overviewTotal+=overviewCounts[i];
 }
 
+static void selectFeatures(int value) {
+    featureTotal=featurePage=0;
+    if(!overviewTotal||selected>=0) return;
+    if(showPatchCards()){
+        for(unsigned i=0;i<ARRAYSIZE(patchIndex);i++) featureRows[featureTotal++]=patchIndex[i];
+    } else if(value!=INT_MIN&&value<0&&-value-1<groupCount){
+        for(int i=groups[-value-1].head;i>=0;i=nextSkin[i])
+            if(matching[i]) featureRows[featureTotal++]=i;
+    } else if(value==INT_MIN&&(*displayedQuery.words||filtersActive)){
+        for(int pos=0;pos<resultTotal;pos++){
+            int skin=resultOrder[pos];
+            if(skin<SKIN_COUNT) featureRows[featureTotal++]=skin;
+        }
+    }
+    updateFeatureTitles();
+}
+
+static BOOL selectionPending;
+
 static void showSelected(void) {
+    selectionPending=FALSE;
     int value = rowValue(ListView_GetNextItem(hList, -1, LVNI_SELECTED));
     int prior=selected;
     selected = value >= 0 && value < SKIN_COUNT ? value : -1;
+    if(overviewOrigin[personalPage].skinKey!=selected+1)
+        overviewOrigin[personalPage]=(OverviewOrigin){0};
     detailPortrait=selected>=0?portraitIndex(skins[selected].id):-1;
     selectOverview(value);
+    selectFeatures(value);
+    detailRoute=adjacentSkins(selected);
+    updateChartTitles();
+    gallerySelectionChanged(value);
     if(prior!=selected) {
         KillTimer(GetParent(hCopy),2);
-        SetWindowTextW(hCopy,L"复制表格");
+        stageCaption(hCopy,L"复制表格");
     }
     detailMessage = noSelectionMessage;
     if (value >= SKIN_COUNT && (unsigned)(value - SKIN_COUNT) < unmatchedCount) {
@@ -280,8 +335,13 @@ static void showSelected(void) {
         detailMessage = unknownMessage;
     }
     detailOwned=selected>=0&&ownedCatalog[selected];
-    SetWindowTextW(hDetailLabel,overviewTotal?(overviewName?L"英雄概览":personalPage?L"收藏概览":L"图鉴概览"):L"皮肤详情");
-    if(personalPage&&!overviewName&&overviewTotal&&!progressPossible) SetWindowTextW(hDetailLabel,L"结果概览");
+    const wchar_t *heading=L"皮肤详情";
+    if(overviewTotal){
+        if(overviewName) heading=L"英雄概览";
+        else if(*displayedQuery.words||filtersActive) heading=L"结果概览";
+        else heading=personalPage?L"收藏概览":L"图鉴概览";
+    }
+    stageCaption(hDetailLabel,heading);
     if(selected>=0) SetWindowTextW(hDetail,skins[selected].detail);
     else if(overviewTotal>0){
         wchar_t summary[360];
@@ -296,10 +356,10 @@ static void showSelected(void) {
         SetWindowTextW(hDetail,summary);
     } else SetWindowTextW(hDetail,detailMessage);
     SetWindowTextW(hInspect,value>=0?L"查看详情":L"查看概览");
-    SetWindowTextW(hCollectionOverview,collectionProgressVisible()?L"收藏概览":L"结果概览");
-    updatePaneVisibility();
+    stageCaption(hCollectionOverview,collectionProgressVisible()?L"收藏概览":L"结果概览");
+    updatePaneVisibility(TRUE);
     EnableWindow(hCopy, selected >= 0);
-    SendMessageW(hDetail, DETAIL_REFRESH, 0, 0);
+    SendMessageW(hDetail,DETAIL_REFRESH,(WPARAM)(prior+1),0);
 }
 
 static void scrollCatalogTo(int top) {
@@ -318,42 +378,60 @@ static void stopGroupMotion(void) {
     groupMotion.first=-1;
 }
 
-static void renderCatalog(BOOL resetExpansion, int keepValue) {
+static void appendResult(int skin) {
+    if(skin<0||skin>=RESULT_LIMIT||resultTotal>=RESULT_LIMIT) return;
+    resultSlots[skin]=resultTotal;
+    resultOrder[resultTotal++]=skin;
+}
+
+static void rebuildCatalog(BOOL resetExpansion,int keepValue,BOOL selectFirst) {
+    beginPageChange();
+    discardDirectorySheet();
     stopGroupMotion();
+    if(resetExpansion) overviewOrigin[personalPage]=(OverviewOrigin){0};
     wchar_t query[512];
     GetWindowTextW(hQuery, query, ARRAYSIZE(query));
     wcscpy(appliedQuery, query);
-    const wchar_t *first = query;
-    while (separator(*first)) first++;
-    BOOL queried = *first != 0;
     displayedQuery=prepareSkinQuery(query);
+    BOOL queried=displayedQuery.words[0]!=0;
+    searchCounts=(SearchCounts){0};
     int tier=tierFilters[personalPage], ownership=appliedOwnershipFilter();
-    BOOL filtering=tier||ownership!=OWNERSHIP_ANY;
+    int scope=scopeFilters[personalPage];
+    BOOL filtering=tier||ownership!=OWNERSHIP_ANY||scope;
     int total = 0, heroes = 0;
-    BOOL queryMatched=FALSE;
     int oldTop = resetExpansion ? 0 : ListView_GetTopIndex(hList);
     rebuilding = TRUE;
     animatedRow=-1;
-    hotCatalogRow=-1;
-    SendMessageW(hList, WM_SETREDRAW, FALSE, 0);
+    clearCatalogHover(hList);
+    /* WM_SETREDRAW(TRUE) implicitly shows a native window. Only suspend
+       visible lists, never make a hidden list appear over the gallery. */
+    BOOL paintingList=(GetWindowLongPtrW(hList,GWL_STYLE)&WS_VISIBLE)!=0;
+    if(paintingList) SendMessageW(hList,WM_SETREDRAW,FALSE,0);
     ListView_DeleteAllItems(hList);
+    memset(resultSlots,0xff,sizeof(resultSlots));
+    resultTotal=0;
     memset(resultCounts,0,sizeof(resultCounts));
     resultOwned=0;
     for (int i = 0; i < SKIN_COUNT; i++) {
-        BOOL hit=(!personalPage||ownedCatalog[i])&&matchesPreparedQuery(&skins[i],&displayedQuery);
-        queryMatched|=hit;
-        matching[i]=hit&&skinPassesFilters(&skins[i],tier,ownership,ownedCatalog[i]);
+        BOOL catalogHit=matchesPreparedQuery(&skins[i],&displayedQuery);
+        if(catalogHit) searchCounts.catalog++;
+        BOOL hit=(!personalPage||ownedCatalog[i])&&catalogHit;
+        int quality=catalogTierIndex(skins[i].quality);
+        matching[i]=hit&&includeSearchHit(&searchCounts,skins+i,quality+1,tier,ownership,
+                                         ownedCatalog[i],scope);
         if(matching[i]){
-            resultCounts[catalogTierIndex(skins[i].quality)]++;
+            resultCounts[quality]++;
             resultOwned+=ownedCatalog[i]!=0;
         }
     }
     for(int position=0;position<groupCount;position++) {
         int group=personalPage?collectionOrder[position]:position;
         int count=0;
-        for(int i=groups[group].head;i>=0;i=nextSkin[i]) count+=matching[i];
+        for(int i=groups[group].head;i>=0;i=nextSkin[i]){
+            if(matching[i]){appendResult(i);count++;}
+        }
         groups[group].matches=count;
-        if(resetExpansion) groups[group].expanded=queried;
+        if(resetExpansion) groups[group].expanded=queried||scope==SCOPE_TIMED;
         if(!count) continue;
         heroes++;
         total+=count;
@@ -367,9 +445,8 @@ static void renderCatalog(BOOL resetExpansion, int keepValue) {
             swprintf(id,ARRAYSIZE(id),L"%u",unmatched[i]);
             Skin unknown={.id=id,.search=id};
             BOOL hit=matchesPreparedQuery(&unknown,&displayedQuery);
-            queryMatched|=hit;
-            unmatchedMatching[i]=!tier&&hit;
-            count+=unmatchedMatching[i];
+            unmatchedMatching[i]=hit&&includeSearchHit(&searchCounts,NULL,0,tier,ownership,TRUE,scope);
+            if(unmatchedMatching[i]){appendResult(SKIN_COUNT+(int)i);count++;}
         }
         groups[groupCount].matches=count;
         resultCounts[6]+=count;
@@ -383,7 +460,8 @@ static void renderCatalog(BOOL resetExpansion, int keepValue) {
         for (int row = 0; row < rows; row++) {
             if (rowValue(row) == keepValue) { choice = row; break; }
         }
-    } else if (queried) {
+    } else if (queried&&resetExpansion&&selectFirst) {
+        /* A restored tab can intentionally be showing its results overview. */
         for (int row = 0; row < rows; row++) {
             if (rowValue(row) >= 0) { choice = row; break; }
         }
@@ -395,25 +473,35 @@ static void renderCatalog(BOOL resetExpansion, int keepValue) {
         ListView_SetItemState(hList, choice, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
         if (resetExpansion) ListView_EnsureVisible(hList, choice, FALSE);
     }
-    SendMessageW(hList, WM_SETREDRAW, TRUE, 0);
-    RedrawWindow(hList,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+    if(paintingList){
+        SendMessageW(hList,WM_SETREDRAW,TRUE,0);
+        RedrawWindow(hList,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN);
+    }
     rebuilding = FALSE;
     updateScrollHeading();
-    wchar_t label[100];
-    swprintf(label, ARRAYSIZE(label), L"%d 位英雄  ·  %d 款皮肤", heroes, total);
-    SetWindowTextW(hResultsLabel, queried?L"查询结果":filtering?L"筛选结果":personalPage?L"收藏目录":L"英雄目录");
-    SetWindowTextW(hResultCount, label);
-    updateSearchActions();
+    resultHeroes=heroes;
     updateFilterCaption();
+    updateResultHeading();
+    RECT countRect;GetClientRect(hResultCount,&countRect);
+    updateResultCount(countRect.right);
+    updateSearchActions();
     syncFilterControls();
     EmptyState state=RESULTS_AVAILABLE;
     if(!total){
         if(personalPage&&!activeCollection.account.key[0]) state=EMPTY_PROFILE;
         else if(personalPage&&!activeCollection.count) state=EMPTY_COLLECTION;
-        else state=filtering&&(!queried||queryMatched)?EMPTY_FILTER:EMPTY_QUERY;
+        else state=filtering&&(!queried||searchCounts.beforeFilters)?EMPTY_FILTER:EMPTY_QUERY;
     }
+    if(state!=RESULTS_AVAILABLE) updateRelated(TRUE);
     setEmptyState(state);
+    if(state==RESULTS_AVAILABLE) updateRelated(TRUE);
+    galleryResultsChanged(resetExpansion);
     showSelected();
+    finishPageChange(GetParent(hQuery));
+}
+
+static void renderCatalog(BOOL resetExpansion,int keepValue) {
+    rebuildCatalog(resetExpansion,keepValue,TRUE);
 }
 
 static int lastGroupRow(int first) {
@@ -429,8 +517,9 @@ static int updateGroupRows(int first,int last,int value,BOOL open) {
     BOOL removesSelection=!open&&selectedRow>first&&selectedRow<=last;
     rebuilding=TRUE;
     animatedRow=-1;
-    hotCatalogRow=-1;
-    SendMessageW(hList,WM_SETREDRAW,FALSE,0);
+    clearCatalogHover(hList);
+    BOOL paintingList=(GetWindowLongPtrW(hList,GWL_STYLE)&WS_VISIBLE)!=0;
+    if(paintingList) SendMessageW(hList,WM_SETREDRAW,FALSE,0);
     wchar_t title[128];
     heroTitle(group,title);
     ListView_SetItemText(hList,first,0,title);
@@ -445,7 +534,7 @@ static int updateGroupRows(int first,int last,int value,BOOL open) {
         last=first;
     }
     refreshCatalogHeader();
-    SendMessageW(hList,WM_SETREDRAW,TRUE,0);
+    if(paintingList) SendMessageW(hList,WM_SETREDRAW,TRUE,0);
     rebuilding=FALSE;
     updateScrollHeading();
     RECT area,rowBounds;
@@ -458,11 +547,11 @@ static int updateGroupRows(int first,int last,int value,BOOL open) {
 }
 
 static void redrawGroupMotion(void) {
-    int top=ListView_GetTopIndex(hList);
-    int bottom=top+ListView_GetCountPerPage(hList)+1;
-    int first=groupMotion.first>top?groupMotion.first:top;
-    int last=groupMotion.last<bottom?groupMotion.last:bottom;
-    if(first<=last) ListView_RedrawItems(hList,first,last);
+    RECT client,header;
+    GetClientRect(hList,&client);
+    if(!ListView_GetItemRect(hList,groupMotion.first,&header,LVIR_BOUNDS)) return;
+    client.top=max(client.top,header.top);
+    if(client.top<client.bottom) InvalidateRect(hList,&client,FALSE);
 }
 
 static void completeGroupMotion(void) {
@@ -476,7 +565,7 @@ static void completeGroupMotion(void) {
 
 static void groupMotionTick(void) {
     if(groupMotion.first<0) return;
-    ULONGLONG now=GetTickCount64();
+    ULONGLONG now=motionNow();
     if(!animateControls||now-groupMotion.started>=groupMotion.duration) {
         completeGroupMotion();
         return;
@@ -493,7 +582,7 @@ static void toggleHero(int row,int value,int direction) {
     BOOL target=direction?direction>0:!expanded;
     if(target==expanded) return;
     if(reversing&&animateControls) {
-        ULONGLONG now=GetTickCount64();
+        ULONGLONG now=motionNow();
         groupMotion.from=groupOpenness(now);
         groupMotion.to=target?GROUP_OPEN:0;
         groupMotion.frame=groupMotion.from;
@@ -521,7 +610,7 @@ static void toggleHero(int row,int value,int direction) {
     groupMotion.from=target?0:GROUP_OPEN;
     groupMotion.to=target?GROUP_OPEN:0;
     groupMotion.frame=groupMotion.from;
-    groupMotion.started=GetTickCount64();
+    groupMotion.started=motionNow();
     groupMotion.duration=GROUP_DURATION;
     if(SetTimer(GetParent(hList),GROUP_MOTION_TIMER,MOTION_FRAME,NULL)) redrawGroupMotion();
     else completeGroupMotion();
@@ -533,6 +622,25 @@ static void moveCatalogSelection(int row) {
     ListView_EnsureVisible(hList,row,FALSE);
 }
 
+/* A skin may be hidden behind a collapsed hero. Expand just that hero before
+   resolving the row, then let the normal selection path refresh the details. */
+static BOOL revealCatalogSkin(int skin) {
+    if(skin<0) return FALSE;
+    int group=skin<SKIN_COUNT?skinGroup[skin]:groupCount;
+    if(skin<SKIN_COUNT?!matching[skin]:(unsigned)(skin-SKIN_COUNT)>=unmatchedCount||
+       !unmatchedMatching[skin-SKIN_COUNT]) return FALSE;
+    completeGroupMotion();
+    LVFINDINFOW find={.flags=LVFI_PARAM,.lParam=-group-1};
+    int header=ListView_FindItem(hList,-1,&find);
+    if(header<0) return FALSE;
+    if(!groups[group].expanded) updateGroupRows(header,lastGroupRow(header),-group-1,TRUE);
+    find.lParam=skin;
+    int row=ListView_FindItem(hList,header,&find);
+    if(row<0) return FALSE;
+    moveCatalogSelection(row);
+    return TRUE;
+}
+
 static void openCollectionHero(unsigned slot) {
     if(!showLeaders()||slot>=leaderCount) return;
     int value=-leaders[slot].group-1;
@@ -541,9 +649,9 @@ static void openCollectionHero(unsigned slot) {
     int row=ListView_FindItem(hList,-1,&find);
     if(row<0) return;
     if(compactWindow) inspectCompact(FALSE);
-    SetFocus(hList);
+    SetFocus(resultControl());
     moveCatalogSelection(row);
-    toggleHero(row,value,1);
+    if(!galleryActive()) toggleHero(row,value,1);
     if(rowValue(row+1)>=0&&rowValue(row+1)!=INT_MIN)
         ListView_EnsureVisible(hList,row+1,FALSE);
 }

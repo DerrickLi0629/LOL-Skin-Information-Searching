@@ -32,12 +32,13 @@ static void drawCollectionRing(HDC dc,RECT box,int owned,int possible) {
         HPEN fill=CreatePen(PS_SOLID,stroke,collectionInk());
         HGDIOBJ oldPen=SelectObject(buffer,track),oldBrush=SelectObject(buffer,GetStockObject(NULL_BRUSH));
         Ellipse(buffer,center-radius,center-radius,center+radius,center+radius);
-        if(owned>0){
+        unsigned progress=barProgress(0);
+        if(owned>0&&progress){
             SelectObject(buffer,fill);
-            if(owned==possible) Ellipse(buffer,center-radius,center-radius,center+radius,center+radius);
+            if(owned==possible&&progress==MOTION_FULL) Ellipse(buffer,center-radius,center-radius,center+radius,center+radius);
             else {
                 MoveToEx(buffer,center,center-radius,NULL);
-                AngleArc(buffer,center,center,(DWORD)radius,90.f,-360.f*owned/possible);
+                AngleArc(buffer,center,center,(DWORD)radius,90.f,-360.f*owned/possible*progress/MOTION_FULL);
             }
         }
         int saved=SaveDC(dc);
@@ -58,31 +59,36 @@ static void drawCollectionRing(HDC dc,RECT box,int owned,int possible) {
     SelectObject(dc,old);
 }
 
-static int drawCollectionProgress(HDC dc,int left,int right,int top) {
-    int edge=px(66);
-    RECT card={left,top,right,top+px(86)};
-    COLORREF tint=collectionTint();
-    rounded(dc,card,tint,blendColor(tint,collectionInk(),20),14);
-    RECT ring={left+px(10),top+px(10),left+px(10)+edge,top+px(10)+edge};
+static void drawCollectionProgress(HDC dc,int left,int right,int top) {
+    int edge=px(70);
+    RECT card={left,top,right,top+px(96)};
+    COLORREF tint=collectionTint(),accent=collectionInk();
+    rounded(dc,card,tint,blendColor(tint,accent,23),19);
+    RECT ring=boxAt(left+px(12),top+px(13),edge,edge);
     drawCollectionRing(dc,ring,progressOwned,progressPossible);
-    int x=ring.right+px(14),y=top+px(progressUnlisted?10:18);
-    RECT label={x,y,right,y+px(21)};
-    HGDIOBJ old=SelectObject(dc,smallFont);
-    SetTextColor(dc,C_MUTED);
-    DrawTextW(dc,L"图鉴收集率",-1,&label,DT_SINGLELINE|DT_VCENTER);
-    wchar_t amount[64];
+    int x=ring.right+px(13),end=right-px(9),space=end-x;
+    wchar_t amount[64],extra[76];
     swprintf(amount,ARRAYSIZE(amount),L"%d / %d 款",progressOwned,progressPossible);
-    RECT value={x,label.bottom,right,label.bottom+px(26)};
-    SelectObject(dc,sectionFont);SetTextColor(dc,C_TEXT);
-    DrawTextW(dc,amount,-1,&value,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
-    if(progressUnlisted){
-        swprintf(amount,ARRAYSIZE(amount),L"另有 %d 款暂无档案",progressUnlisted);
-        RECT extra={x,value.bottom,right,value.bottom+px(21)};
-        SelectObject(dc,smallFont);SetTextColor(dc,C_MUTED);
-        DrawTextW(dc,amount,-1,&extra,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+    HFONT valueFont=displayFont;
+    if(labelWidth(dc,valueFont,amount)>space) valueFont=sectionFont;
+    if(labelWidth(dc,valueFont,amount)>space) valueFont=boldFont;
+    if(labelWidth(dc,valueFont,amount)>space) valueFont=smallFont;
+    labelLine(dc,(RECT){x,top+px(9),end,top+px(30)},smallFont,accent,L"图鉴收集率",DT_LEFT);
+    labelLine(dc,(RECT){x,top+px(30),end,top+px(62)},valueFont,C_TEXT,amount,DT_LEFT);
+    if(progressUnlisted)
+        swprintf(extra,ARRAYSIZE(extra),L"另有 %d 款暂无档案",progressUnlisted);
+    else if(progressOwned==progressPossible) wcscpy(extra,L"已全部收集");
+    else swprintf(extra,ARRAYSIZE(extra),L"未收集 %d 款",progressPossible-progressOwned);
+    labelLine(dc,(RECT){x,top+px(63),end,top+px(85)},miniFont,C_MUTED,extra,DT_LEFT);
+    if(space>px(244)){
+        int cx=right-px(51),cy=top+px(47);
+        COLORREF dim=blendColor(tint,accent,26);
+        ringShape(dc,cx,cy,px(34),px(34),dim,1);
+        ringShape(dc,cx,cy,px(25),px(25),dim,1);
+        gleam(dc,cx,cy,px(18),px(24),blendColor(tint,accent,60));
+        lozenge(dc,boxAt(cx-px(3),cy-px(7),px(6),px(14)),tint);
+        gleam(dc,cx+px(22),cy-px(20),px(5),px(7),accent);
+        lozenge(dc,boxAt(cx-px(26),cy+px(19),px(6),px(8)),accent);
     }
-    SelectObject(dc,old);
-    return card.bottom+px(10);
 }
-
 #endif

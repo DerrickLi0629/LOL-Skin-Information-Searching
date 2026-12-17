@@ -36,6 +36,39 @@ static inline int validRepository(const wchar_t *s){
  if(s[0]==L'-'||slash[-1]==L'-'||!wcscmp(slash+1,L".")||!wcscmp(slash+1,L".."))return 0;
  return 1;
 }
+/* Use the same parser for the live draft and the value written to disk.
+   Only a deliberately blank field pauses checks. A bare URL or "/" is not
+   a blank field, even after removing separators. Never accept a prefix of
+   an oversized repository name. */
+static inline int updatePrefix(const wchar_t *s,const wchar_t *lowercase) {
+ for(;*lowercase;lowercase++,s++){
+  wchar_t c=*s;
+  if(c>=L'A'&&c<=L'Z')c+=L'a'-L'A';
+  if(c!=*lowercase)return 0;
+ }
+ return 1;
+}
+static inline int parseRepositoryInput(const wchar_t *s,wchar_t *output,size_t capacity) {
+ if(!capacity||!output||!s)return 0;
+ while(*s==L' '||*s==L'\t')s++;
+ size_t n=wcslen(s);
+ while(n&&(s[n-1]==L' '||s[n-1]==L'\t'))n--;
+ if(!n){output[0]=0;return 1;}
+ static const wchar_t prefix[]=L"https://github.com/";
+ if(updatePrefix(s,prefix)){
+  s+=sizeof(prefix)/sizeof(*prefix)-1;
+  n-=sizeof(prefix)/sizeof(*prefix)-1;
+ }
+ while(n&&s[n-1]==L'/')n--;
+ if(n>4&&updatePrefix(s+n-4,L".git"))n-=4;
+ wchar_t name[141];
+ if(!n||n>=capacity||n>=sizeof(name)/sizeof(*name))return 0;
+ wmemcpy(name,s,n);
+ name[n]=0;
+ if(!validRepository(name))return 0;
+ wmemcpy(output,name,n+1);
+ return 1;
+}
 /* A bounded JSON reader; only root release fields are considered. */
 typedef struct{const char *p,*end;} UpdateJson;
 static inline void jsonSpace(UpdateJson *j){while(j->p<j->end&&(*j->p==' '||*j->p=='\t'||*j->p=='\r'||*j->p=='\n'))j->p++;}

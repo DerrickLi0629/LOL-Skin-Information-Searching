@@ -1,6 +1,7 @@
 /* Use the native read-only edit control for character selection, keyboard
    navigation and the standard Windows copy context menu. */
 static HWND selectionEdit;
+static COLORREF selectionPaper,selectionText;
 
 static void closeDetailSelection(HWND pane) {
     if(selectionEdit&&IsWindowVisible(selectionEdit)){
@@ -20,17 +21,19 @@ static LRESULT CALLBACK selectionProc(HWND h,UINT msg,WPARAM wp,LPARAM lp,
     return DefSubclassProc(h,msg,wp,lp);
 }
 
-typedef struct { const wchar_t *text; RECT rect; HFONT font; } SelectionField;
+typedef struct { const wchar_t *text; RECT rect; HFONT font; COLORREF paper,ink; } SelectionField;
 static BOOL selectionAt(POINT point,SelectionField *fieldOut) {
     if(selected<0) return FALSE;
     const wchar_t *text=NULL;
     HFONT face=font;
-    RECT rect;
-    if(PtInRect(&detailTitle,point)){
-        rect=detailTitle;text=skins[selected].name;face=sectionFont;
-    } else if(PtInRect(&detailMeta,point)){
-        rect=detailMeta;text=detailMetaText;face=smallFont;
-    } else if(point.y>=detailHeadingHeight){
+    COLORREF paper=detailHeadingColor(),ink=C_TEXT;
+    RECT rect,title=captionRect(detailTitle),meta=captionRect(detailMeta);
+    if(PtInRect(&title,point)){
+        rect=title;text=skins[selected].name;face=detailTitleFace;ink=RGB(250,252,255);
+    } else if(PtInRect(&meta,point)){
+        rect=meta;text=detailMetaText;face=smallFont;ink=RGB(219,230,242);
+    } else if(point.y>=visibleCoverHeight()){
+        paper=C_SURFACE;
         int offset=detailHeadingHeight-detailScroll;
         POINT logical={point.x,point.y-offset};
         for(unsigned i=0;i<ARRAYSIZE(displayFields);i++){
@@ -38,18 +41,36 @@ static BOOL selectionAt(POINT point,SelectionField *fieldOut) {
             if(!*skins[selected].cells[field]) continue;
             FieldLayout box=detailFields[field];
             if(PtInRect(&box.label,logical)){
-                text=detailLabels[field];rect=box.label;face=smallFont;
+                text=detailFieldName(skins+selected,field);rect=box.label;face=smallFont;
             } else if(PtInRect(&box.value,logical)){
-                text=field==FIELD_MYTHIC?mythicAmount:skins[selected].cells[field];
+                text=field==FIELD_MYTHIC?mythicAmount:field==FIELD_PRICE?detailAmount:skins[selected].cells[field];
                 rect=box.value;face=detailValueFont(field);
             } else if(field==FIELD_MYTHIC&&PtInRect(&mythicSource,logical)){
                 text=mythicSourceText;rect=mythicSource;face=smallFont;
             }
-            if(text){OffsetRect(&rect,0,offset);break;}
+            if(text){
+                if(field==FIELD_NOTE) paper=reviewPaper();
+                if(field==FIELD_MYTHIC)
+                    paper=blendColor(C_SURFACE,personalPage?collectionInk():palette->warning,8);
+                ink=face==smallFont?C_MUTED:field==FIELD_PRICE?detailPriceColor():
+                    wcsstr(text,L"待核实")?palette->warning:C_TEXT;
+                OffsetRect(&rect,0,offset);
+                break;
+            }
+        }
+        for(int i=0;!text&&i<reviewLayout.count;i++){
+            EvidenceRow *row=reviewLayout.row+i;
+            BOOL name=PtInRect(&row->name,logical);
+            if(!name&&!PtInRect(&row->value,logical)) continue;
+            text=name?row->label:row->text;
+            rect=name?row->name:row->value;
+            face=smallFont;paper=reviewPaper();
+            ink=row->warning?palette->warning:name?C_MUTED:C_TEXT;
+            OffsetRect(&rect,0,offset);
         }
     }
     if(!text) return FALSE;
-    *fieldOut=(SelectionField){text,rect,face};
+    *fieldOut=(SelectionField){text,rect,face,paper,ink};
     return TRUE;
 }
 
@@ -57,6 +78,8 @@ static void openDetailSelection(HWND pane,POINT point) {
     SelectionField field;
     if(!selectionAt(point,&field)) return;
     RECT rect=field.rect;
+    selectionPaper=field.paper;
+    selectionText=field.ink;
     if(!selectionEdit){
         selectionEdit=CreateWindowExW(0,L"EDIT",L"",WS_CHILD|ES_READONLY|ES_MULTILINE,
             0,0,0,0,pane,NULL,instance,NULL);
@@ -69,7 +92,7 @@ static void openDetailSelection(HWND pane,POINT point) {
     SetWindowPos(selectionEdit,HWND_TOP,rect.left,rect.top,rect.right-rect.left,
                  rect.bottom-rect.top,SWP_NOACTIVATE);
     // Clip partially scrolled fields below the fixed title.
-    int clip=(point.y>=detailHeadingHeight)?max(0,detailHeadingHeight-rect.top):0;
+    int clip=(point.y>=visibleCoverHeight())?max(0,visibleCoverHeight()-rect.top):0;
     SetWindowRgn(selectionEdit,clip?CreateRectRgn(0,clip,rect.right-rect.left,rect.bottom-rect.top):NULL,FALSE);
     ShowWindow(selectionEdit,SW_SHOW);
     SetFocus(selectionEdit);

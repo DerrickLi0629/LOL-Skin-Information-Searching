@@ -5,3 +5,6 @@ __pycache__/
 *.obj
 .zig-cache/
 zig-out/
+*.msi
+*.cab
+*.log

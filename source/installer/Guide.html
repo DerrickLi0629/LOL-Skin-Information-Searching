@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>使用说明 · 英雄联盟皮肤图鉴</title>
+<style>
+:root{color-scheme:light dark;--page:#f2f6f9;--text:#112436;--muted:#516378;--rule:#cedce4;--ink:#006755;--tile:#fff}
+@media(prefers-color-scheme:dark){:root{--page:#0a121e;--text:#edf3fa;--muted:#a5b9cd;--rule:#2b4056;--ink:#8de7cf;--tile:#101f30}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text);font:16px/1.85 "Microsoft YaHei UI",sans-serif}
+main{max-width:940px;margin:auto;padding:clamp(24px,6vw,68px) clamp(18px,5vw,48px)}
+header{border-bottom:1px solid var(--rule);padding-bottom:24px}
+nav{display:flex;gap:.5rem 1.5rem;flex-wrap:wrap}
+a,summary{color:var(--ink);text-underline-offset:.3em}
+small{display:block;color:var(--ink);font-weight:bold;letter-spacing:.07em}
+h1{font-size:clamp(27px,4vw,39px);margin:.28em 0 .35em}
+h2{font-size:22px;margin:1.7em 0 .5em}
+h3{margin:0;font-size:17px}p{color:var(--muted);margin:.45em 0 .7em}strong{color:var(--text)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:16px}
+article{background:var(--tile);border:1px solid var(--rule);border-radius:16px;padding:20px 22px}
+article p{margin-bottom:0}code,kbd{font:95% Consolas,monospace;color:var(--text);overflow-wrap:anywhere}
+kbd{display:inline-block;border:1px solid var(--rule);border-bottom-width:2px;border-radius:5px;padding:3px 7px}
+details{border-bottom:1px solid var(--rule);padding:13px 0}summary{font-weight:bold;cursor:pointer}
+footer{font-size:.87rem;color:var(--muted);margin-top:40px}a:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+</style>
+</head>
+<body><main>
+<header>
+<small>本机使用说明　/　v@VERSION@　·　国服 26.24</small>
+<h1>英雄联盟皮肤图鉴</h1>
+<nav aria-label="页内导航"><a href="#browse">查找皮肤</a><a href="#mine">我的收藏</a><a href="#local">维护与修复</a></nav>
+</header>
+<h2 id="browse">查找皮肤</h2>
+<div class="grid">
+<article><h3>搜名称或编号</h3><p>点搜索框输入 <strong>李青 神龙</strong>，用空格组合关键词。输入 <strong>267069</strong> 可直接查看虎鲸姬 娜美。点详情里的「资料依据」查看价格和日期出处。</p></article>
+<article><h3>按系列浏览</h3><p>点「系列图鉴」，滚动或点页码两侧的箭头翻页。搜 <strong>#冬季仙境</strong> 可按系列精确查找。全部 1,977 款中有 1,971 款归入 225 个系列，另 6 款可在主图鉴中搜索。</p></article>
+<article><h3>看原画</h3><p>点封面或「查看原画」。滚轮缩放，按住鼠标左键拖动，点「纯图」隐藏工具栏。将鼠标移到窗口左上角即可找回回退键。</p></article>
+<article><h3>回到刚才的位置</h3><p>点击左上角的 <kbd>&lt;</kbd>，可依次回到皮肤结果、原系列卡片和先前的搜索页。回退记录仅保留在本次运行中，最多 24 次页面跳转。</p></article>
+</div>
+<h2 id="mine">我的收藏</h2>
+<p>在国服客户端登录并进入大厅，点「我的皮肤」里的「从客户端导入」。导入后，可离线浏览各账号的收藏。想看已拥有的系列，在系列图鉴中勾选「仅看已拥有」。</p>
+<p>设置和收藏分别保存在 <code>%LOCALAPPDATA%\LOL-Skin-Information-Searching</code> 下的 <code>settings.ini</code> 和 <code>.skins-v1</code> 文件中。关闭程序后再备份该目录。文件可能含有个人账号信息，请勿公开分享。</p>
+<h2 id="local">维护与修复</h2>
+<details open><summary>怎样更新</summary><p>点侧栏「应用设置」里的「版本更新」检查版本。下载本项目的新版本安装包，关闭图鉴再运行安装包。更新检查不会自动安装软件。想暂停联网检查，可清空仓库地址并点「暂停检查」。</p></details>
+<details><summary>文件损坏、原画缺失或快捷方式丢失</summary><p>点「应用设置」→「本机文件」→「检查文件」检查本机资源。需要修复时，退出图鉴，重新运行本版本的 <code>LOL-Skin-Information-Searching_v@VERSION@_Setup.exe</code>。确认快捷方式选项后点「修复」。请保留安装包和完整的安装目录。</p></details>
+<details><summary>怎样卸载</summary><p>打开 Windows 的「设置」→「应用」→「已安装的应用」（Windows 10 为「应用和功能」），找到「英雄联盟皮肤图鉴」并选择「卸载」。卸载后仍保留本机收藏和偏好设置。</p></details>
+<footer>玩家独立制作，与 Riot Games 及腾讯无官方隶属关系。相关名称和素材的权利归各自权利人所有。价格与渠道为本版资料快照，实时情况请以国服公告及客户端为准。</footer>
+</main></body></html>

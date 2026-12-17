@@ -1,8 +1,8 @@
 #ifndef LOL_CHAMPION_PORTRAITS_H
 #define LOL_CHAMPION_PORTRAITS_H
-#include <wincodec.h>
+#include "art_source.h"
 
-/* Data Dragon 16.23.1. Index into the embedded 16-column, 48px portrait sheet. */
+/* Data Dragon 16.23.1. Index into the 16-column, 48px portrait sheet. */
 static const unsigned short portraitHeroIds[]={
     1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
     18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,
@@ -16,7 +16,7 @@ static const unsigned short portraitHeroIds[]={
     526, 555, 711, 777, 799, 800, 804, 805, 875, 876, 887, 888, 893, 895, 897, 901, 902,
     904, 910, 950
 };
-enum { PORTRAIT_RESOURCE=401, PORTRAIT_SIDE=48, PORTRAIT_COLUMNS=16 };
+enum { PORTRAIT_SIDE=48, PORTRAIT_COLUMNS=16 };
 static HBITMAP portraitsBitmap;
 static HDC portraitsDC;
 
@@ -31,52 +31,9 @@ static int portraitIndex(const wchar_t *skinId) {
     return lo<ARRAYSIZE(portraitHeroIds)&&portraitHeroIds[lo]==hero?(int)lo:-1;
 }
 
-static HBITMAP decodeArtwork(BYTE *bytes,DWORD length,UINT expectedWidth,UINT expectedHeight) {
-    HBITMAP result=NULL;
-    HRESULT init=CoInitializeEx(NULL,COINIT_APARTMENTTHREADED);
-    if(FAILED(init)&&init!=RPC_E_CHANGED_MODE) return NULL;
-    IWICImagingFactory *factory=NULL;
-    IWICStream *stream=NULL;
-    IWICBitmapDecoder *decoder=NULL;
-    IWICBitmapFrameDecode *frame=NULL;
-    IWICFormatConverter *converter=NULL;
-    HRESULT hr=CoCreateInstance(&CLSID_WICImagingFactory,NULL,CLSCTX_INPROC_SERVER,
-                                &IID_IWICImagingFactory,(void**)&factory);
-    if(SUCCEEDED(hr)) hr=IWICImagingFactory_CreateStream(factory,&stream);
-    if(SUCCEEDED(hr)) hr=IWICStream_InitializeFromMemory(stream,bytes,length);
-    if(SUCCEEDED(hr)) hr=IWICImagingFactory_CreateDecoderFromStream(factory,(IStream*)stream,NULL,
-                                                                     WICDecodeMetadataCacheOnLoad,&decoder);
-    if(SUCCEEDED(hr)) hr=IWICBitmapDecoder_GetFrame(decoder,0,&frame);
-    if(SUCCEEDED(hr)) hr=IWICImagingFactory_CreateFormatConverter(factory,&converter);
-    if(SUCCEEDED(hr)) hr=IWICFormatConverter_Initialize(converter,(IWICBitmapSource*)frame,
-        &GUID_WICPixelFormat32bppBGR,WICBitmapDitherTypeNone,NULL,0,WICBitmapPaletteTypeCustom);
-    UINT width=0,height=0;
-    if(SUCCEEDED(hr)) hr=IWICFormatConverter_GetSize(converter,&width,&height);
-    if(SUCCEEDED(hr)&&width==expectedWidth&&height==expectedHeight){
-        BITMAPINFO info={.bmiHeader={.biSize=sizeof(BITMAPINFOHEADER),.biWidth=(LONG)width,
-            .biHeight=-(LONG)height,.biPlanes=1,.biBitCount=32,.biCompression=BI_RGB}};
-        void *pixels=NULL;
-        HBITMAP bitmap=CreateDIBSection(NULL,&info,DIB_RGB_COLORS,&pixels,NULL,0);
-        if(bitmap){
-            if(SUCCEEDED(IWICFormatConverter_CopyPixels(converter,NULL,width*4,width*height*4,pixels))){
-                result=bitmap;
-            } else DeleteObject(bitmap);
-        }
-    }
-    if(converter) IWICFormatConverter_Release(converter);
-    if(frame) IWICBitmapFrameDecode_Release(frame);
-    if(decoder) IWICBitmapDecoder_Release(decoder);
-    if(stream) IWICStream_Release(stream);
-    if(factory) IWICImagingFactory_Release(factory);
-    if(SUCCEEDED(init)) CoUninitialize();
-    return result;
-}
-
 static void loadPortraits(void) {
-    HRSRC resource=FindResourceW(instance,MAKEINTRESOURCEW(PORTRAIT_RESOURCE),RT_RCDATA);
-    if(!resource) return;
-    DWORD length=SizeofResource(instance,resource);
-    BYTE *bytes=(BYTE*)LockResource(LoadResource(instance,resource));
+    DWORD length;
+    BYTE *bytes=assetData(ASSET_PORTRAITS,&length);
     if(!length||!bytes) return;
 
     portraitsBitmap=decodeArtwork(bytes,length,PORTRAIT_COLUMNS*PORTRAIT_SIDE,

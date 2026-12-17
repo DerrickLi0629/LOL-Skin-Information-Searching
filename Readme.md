@@ -1,44 +1,52 @@
 # 英雄联盟皮肤信息查询
 
-一款适用于 Windows 10 / 11 x64 的《英雄联盟》国服皮肤查询工具。想了解某款皮肤的发行日期、获取方式和历史售价，或整理自己已经拥有的皮肤，都可以用它。目前的图鉴收录 173 位英雄、1,973 条皮肤档案。
+在 Windows 10 / 11 x64 上查国服皮肤档案、浏览原画、整理自己的收藏。**v1.2** 已更新到 **26.24**，共收录 173 位英雄、1,977 款皮肤和 225 个系列。
 
-## 下载
+[**下载 v1.2 安装包**](https://github.com/DerrickLi0629/LOL-Skin-Information-Searching/releases/download/v1.2/LOL-Skin-Information-Searching_v1.2_Setup.exe) · [更新日志](./CHANGELOG.md) · [使用手册](./source/README.md)
 
-下载 EXE 后双击运行，无需安装。查询图鉴和浏览已导入的收藏均可离线使用。
+## 安装与升级
 
-[下载 Windows 版 v1.1](https://github.com/DerrickLi0629/LOL-Skin-Information-Searching/releases/download/v1.1/LOL-Skin-Information-Searching_v1.1.exe) · [查看发布说明](https://github.com/DerrickLi0629/LOL-Skin-Information-Searching/releases/tag/v1.1)
+运行 `LOL-Skin-Information-Searching_v1.2_Setup.exe`，选择位置后点「安装」。完成时可以分别选择桌面快捷方式、固定到「开始」菜单或立即打开。安装包尚未进行数字签名，可在[发布页](https://github.com/DerrickLi0629/LOL-Skin-Information-Searching/releases/tag/v1.2)核对 SHA-256。
 
-## 皮肤图鉴
+**从 v1.1 升级时，请先退出旧版。** 确认页会列出已识别的 v1.1 便携版。旧程序改过名字或放在其他文件夹时，点「选择旧版」。新版安装并校验成功后，勾选的旧程序会移入回收站。收藏和设置继续使用原来的本机目录。
 
-按英雄展开皮肤列表，或输入皮肤名、英雄名、称号、英文名和皮肤 ID。也可以用空格组合关键词，例如 `李青 神龙`。
+- 如果文件损坏，在「应用设置」→「本机文件」点「检查文件」。关闭图鉴，再运行同版安装包即可修复。
+- 在「应用设置」→「版本更新」点「立即检查」可查询最新正式版。检查更新不会自动下载安装包。
 
-选中皮肤即可查看国服售价、官服稀有度、发行日期、获取方式和原画。详情文字可直接选中复制，也可以用「复制表格」取得完整档案。
+## 试试这几个搜索
+
+| 输入内容 | 可以看到什么 |
+| --- | --- |
+| `26.24` | 新增的四款皮肤 |
+| `李青 神龙` | 同时匹配两个关键词的皮肤 |
+| `267069` | 虎鲸姬 娜美的资料和原画 |
+| `#冬季仙境` | 客户端归入该系列的皮肤 |
+
+在「系列图鉴」里可以输入英雄名或系列名。左上角的 `<` 支持从原画逐层返回档案、系列卡片和搜索结果。1,971 款皮肤已归入系列，其余 6 款可在主图鉴查看。
 
 ## 我的皮肤
 
-登录英雄联盟国服客户端并进入大厅，在「我的皮肤」中点击「从客户端导入」。导入后可离线查看各账号的收藏、按英雄浏览已拥有皮肤，并查看收集率和品质分布。收藏里搜不到时，可以带着原关键词去图鉴继续查找。
+登录国服客户端进入大厅，在「我的皮肤」点「从客户端导入」。之后可离线按账号查看收藏、收集率和品质分布。搜索不到时，可带着原关键词去图鉴继续查找。
 
-## 操作与外观
+## 常用操作
 
-- `Ctrl + F` 定位搜索框，`Ctrl + 1` 和 `Ctrl + 2` 切换图鉴与收藏。
-- `Ctrl + Shift + C` 复制完整详情，`F1` 打开快捷键说明。
-- 左侧栏可切换深浅色或跟随 Windows。宽窗口可拖动列表和详情之间的分隔线，窄窗口可在两个页面间切换。
+| 操作 | 快捷键 |
+| --- | --- |
+| 定位搜索框 | `Ctrl + F` |
+| 切换图鉴、收藏、系列 | `Ctrl + 1` / `2` / `3` |
+| 切换列表与画廊 | `Ctrl + G` |
+| 复制完整档案 | `Ctrl + Shift + C` |
+| 查看原画 | `Ctrl + Enter` |
+| 查看更多快捷键 | `F1` |
 
 ## 数据说明
 
-- T0–T5 是项目参考分级，国服客户端的稀有度另有字段。图鉴保留至臻皮肤，导入收藏时过滤经典模式专属条目。
-- 神话商城兑换价采用有记录的国服常规标价，排除 BLG 夺冠庆典折扣。历史标价附记录日期，当前在售情况和兑换金额以国服客户端为准。
+T0 至 T5 为项目参考分级，国服客户端稀有度单独列出。资料区分国服日期与海外参考日期，保留待核字段。神话商城轮换按当期国服常规标价记录，排除庆典折扣。当前价格、获取条件和在售状态以国服客户端为准。
 
-## 源码与构建
+## 源码与反馈
 
-最新源码位于仓库的 [source/](./source/) 目录。也可下载发布页上的源码包。
+在 Windows 上准备 Python 3.10 或更高版本、MinGW-w64 x64 与带简体中文语言文件的 Inno Setup 7。进入 [source](./source/) 目录运行 `python -B build.py --mingw --setup`，安装包生成在上一级目录。[构建和测试说明](./source/README.md#从源码构建)
 
-解压源码包后，进入包含 `build.py` 的目录，安装 Python 3 和 Zig 0.14.1，运行 `python build.py`。构建出的 EXE 位于源码目录的上一级。皮肤和兑换价来源分别记录在 `data/skins.json` 和 `data/mythic-cn-prices.json` 中。
-
-[下载 v1.1 源码包](https://github.com/DerrickLi0629/LOL-Skin-Information-Searching/releases/download/v1.1/LOL-Skin-Information-Searching_v1.1_Source.zip)
-
-## 反馈
-
-如果发现皮肤档案有误，可在 Issues 中附上皮肤 ID 或完整名称，以及对应的官方公告或商城记录。[提交反馈](https://github.com/DerrickLi0629/LOL-Skin-Information-Searching/issues)
+发现档案有误时，可在 [Issues](https://github.com/DerrickLi0629/LOL-Skin-Information-Searching/issues) 附上皮肤 ID 或完整名称，以及相应的公告或商城记录。
 
 本项目由玩家独立制作，与 Riot Games 或腾讯无官方隶属关系。相关名称和素材的权利归各自权利人所有。
